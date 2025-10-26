@@ -61,6 +61,80 @@ Data Input → NLP Processing → Feature Extraction → Similarity Computation 
 
 ---
 
+## 📍 Where Results Are Shown in the Application
+
+### **1. Resume Analyzer Output** 📄
+**Location**: `src/components/ResumeAnalyzer.tsx`
+
+**What's Calculated**:
+- **Detected Skills**: Technical skills, tools, languages from your resume
+- **Job Fit Score**: 0-100% compatibility with target job
+- **Matching Skills**: What you already have
+- **Missing Skills**: What you need to learn
+- **Recommendations**: Specific courses/resources to develop missing skills
+
+**Where to See It**:
+- After uploading a resume → analysis results panel shows all calculated data
+- Skills are displayed as colored badges (green = matching, orange = missing)
+- Fit score appears as a percentage with visual bar
+
+### **2. Dashboard Statistics** 📊
+**Location**: `src/components/Dashboard.tsx`
+
+**What's Calculated**:
+- **Total Jobs**: Real count from API or localStorage
+- **Job Matches Count**: Number of jobs matching your skills
+- **Skills Detected**: Sum of all skills from your resume
+- **Resume Analysis Status**: Whether resume has been analyzed
+
+**Where to See It**:
+- Top 4 stat cards show calculated metrics
+- Stats update automatically when you upload resume or search for jobs
+- Recent Activity feed shows calculated actions
+
+### **3. Job Recommendations** 🔍
+**Location**: `src/components/JobRecommendations.tsx`
+
+**What's Calculated**:
+- **Match Score**: How well your skills match each job (0-100%)
+- **Matching Skills**: Which of your skills are required
+- **Missing Skills**: What's needed but not in your resume
+- **Salary Range**: Converted to ₹ from original currency
+- **Job Rank**: Jobs sorted by match score (highest first)
+
+**Where to See It**:
+- Each job card shows match percentage badge
+- Skills are color-coded (green = you have it, orange = you need it)
+- Top 3 jobs marked with ⭐ star
+- Filtered results show count (e.g., "12 of 50 jobs")
+
+### **4. Algorithm Workflow Visualization** 🔄
+
+```
+User Uploads Resume
+    ↓
+Resume Parser extracts text
+    ↓
+Skill Extractor calculates: [skill1, skill2, ...]
+    ↓
+Dashboard updates: Skills Detected count
+    ↓
+User searches for jobs
+    ↓
+For each job:
+    ↓
+Job Matcher calculates:
+    - Similarity Score (skill1 vs job requirements)
+    - Missing Skills (job needs - user has)
+    - Match Score (0-100%)
+    ↓
+Results sorted by Match Score
+    ↓
+Job Recommendations displayed
+    ↓
+Dashboard updates: Job Matches count
+```
+
 ## 📊 Datasets Used & Training
 
 ### **Dataset Sources**
@@ -137,16 +211,20 @@ function extractSkillsFromText(text: string): ExtractedSkills {
 
 #### **Semantic Similarity Computation**
 ```typescript
-// BERT-like embedding similarity
+// Location: src/utils/skillExtractor.ts
+// Algorithm: Multi-layer similarity scoring with exact, synonym, and partial matching
+
 function calculateSkillSimilarity(skill1: string, skill2: string): number {
-  // Exact match
+  // Layer 1: Exact match (weight: 100%)
   if (skill1.toLowerCase() === skill2.toLowerCase()) return 1.0;
   
-  // Synonym matching
+  // Layer 2: Synonym matching (weight: 80%)
+  // Uses curated synonym database (e.g., "JS" = "JavaScript")
   const synonyms = SKILL_SYNONYMS[skill1.toLowerCase()];
   if (synonyms?.includes(skill2.toLowerCase())) return 0.8;
   
-  // Jaccard similarity for partial matches
+  // Layer 3: Jaccard similarity for partial matches (weight: variable)
+  // Example: "Python" and "Python Programming" = 0.5 similarity
   const words1 = skill1.split(' ');
   const words2 = skill2.split(' ');
   const intersection = words1.filter(w => words2.includes(w));
@@ -154,12 +232,26 @@ function calculateSkillSimilarity(skill1: string, skill2: string): number {
   
   return intersection.length / union.length;
 }
+
+// Real Example:
+// User has: "Python", Job needs: "Python Programming"
+// Result: 0.5 similarity (partial match)
 ```
+
+#### **How This Algorithm Works**:
+1. **Normalizes** both skills to lowercase for comparison
+2. **Checks exact match** first (fastest, most accurate)
+3. **Falls back to synonym database** (handles abbreviations)
+4. **Calculates Jaccard similarity** for partial matches
+5. **Returns 0-1 score** (1.0 = perfect match, 0 = no match)
 
 ### 2. Job Fit Scoring Algorithm
 
 #### **Multi-Factor Scoring System**
 ```typescript
+// Location: src/utils/jobMatcher.ts
+// Algorithm: Weighted multi-factor scoring with similarity + coverage metrics
+
 function calculateJobFitScore(
   candidateSkills: ExtractedSkills,
   jobSkills: ExtractedSkills
@@ -167,25 +259,49 @@ function calculateJobFitScore(
   let totalSimilarity = 0;
   let matchCount = 0;
   
+  // For EACH skill that job requires
   for (const jobSkill of allJobSkills) {
     let maxSimilarity = 0;
     
+    // Compare against ALL user skills to find best match
     for (const candidateSkill of allCandidateSkills) {
       const similarity = calculateSkillSimilarity(jobSkill, candidateSkill);
-      maxSimilarity = Math.max(maxSimilarity, similarity);
+      maxSimilarity = Math.max(maxSimilarity, similarity); // Take best match
     }
     
     totalSimilarity += maxSimilarity;
-    if (maxSimilarity > 0.7) matchCount++;
+    if (maxSimilarity > 0.7) matchCount++; // Count strong matches
   }
   
-  // Weighted scoring: 70% similarity + 30% match percentage
+  // Formula: 70% based on skill similarity + 30% based on match coverage
   const avgSimilarity = totalSimilarity / allJobSkills.length;
   const matchPercentage = matchCount / allJobSkills.length;
   
   return Math.round((avgSimilarity * 0.7 + matchPercentage * 0.3) * 100);
 }
+
+// Real Example:
+// Job needs: ["Python", "SQL", "Machine Learning"]
+// User has: ["Python", "PostgreSQL", "ML", "TensorFlow"]
+// 
+// Calculations:
+// - "Python" vs "Python" = 1.0 ✓
+// - "SQL" vs "PostgreSQL" = 0.8 ✓ (close synonym)
+// - "Machine Learning" vs "ML" = 0.8 ✓ (synonym)
+// - "TensorFlow" = extra (not counted)
+//
+// Result: (0.93 * 0.7) + (1.0 * 0.3) = 95% match score
 ```
+
+#### **Step-by-Step Algorithm Flow**:
+1. **Extract all skills** from user resume and job description
+2. **For each job requirement**: Find best matching user skill
+3. **Calculate similarity** using multi-layer matching
+4. **Count strong matches** (>70% similarity)
+5. **Weighted average**: 
+   - 70% weight on skill quality (how well skills match)
+   - 30% weight on coverage (how many requirements are met)
+6. **Return percentage** (0-100%)
 
 ### 3. Recommendation Engine
 
