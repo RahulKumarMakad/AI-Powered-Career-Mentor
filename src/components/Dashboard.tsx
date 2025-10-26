@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { TrendingUp, Users, FileText, Target, Award, BookOpen } from 'lucide-react';
+import { TrendingUp, FileText, Target, BookOpen, Award } from 'lucide-react';
+import { useAppContext } from '../context/AppContext';
 
 export function Dashboard() {
+  const { state, addActivity } = useAppContext();
   const [stats, setStats] = useState([
-    { label: 'Total Jobs', value: 'Loading...', icon: FileText, color: 'bg-green-500' },
-    { label: 'New This Week', value: 'Loading...', icon: TrendingUp, color: 'bg-blue-500' },
-    { label: 'Full-time Jobs', value: 'Loading...', icon: Target, color: 'bg-orange-500' },
-    { label: 'Remote Opportunities', value: 'Loading...', icon: BookOpen, color: 'bg-purple-500' },
+    { label: 'Total Jobs', value: '0', icon: FileText, color: 'bg-green-500' },
+    { label: 'Job Matches', value: '0', icon: TrendingUp, color: 'bg-blue-500' },
+    { label: 'Skills Detected', value: '0', icon: Target, color: 'bg-orange-500' },
+    { label: 'Resume Analysis', value: 'Pending', icon: BookOpen, color: 'bg-purple-500' },
   ]);
 
   useEffect(() => {
@@ -15,11 +17,18 @@ export function Dashboard() {
         const { getDashboardStats } = await import('../services/jobService');
         const jobStats = await getDashboardStats();
         
+        // Calculate skills count from context
+        const skillsCount = state.extractedSkills 
+          ? state.extractedSkills.technical.length + 
+            state.extractedSkills.tools.length + 
+            state.extractedSkills.languages.length
+          : 0;
+        
         setStats([
           { label: 'Total Jobs', value: jobStats.totalJobs.toString(), icon: FileText, color: 'bg-green-500' },
-          { label: 'New This Week', value: jobStats.recentJobs.toString(), icon: TrendingUp, color: 'bg-blue-500' },
-          { label: 'Full-time Jobs', value: jobStats.fullTimeJobs.toString(), icon: Target, color: 'bg-orange-500' },
-          { label: 'Remote Opportunities', value: jobStats.remoteJobs.toString(), icon: BookOpen, color: 'bg-purple-500' },
+          { label: 'Job Matches', value: state.jobMatchesCount.toString(), icon: TrendingUp, color: 'bg-blue-500' },
+          { label: 'Skills Detected', value: skillsCount.toString(), icon: Target, color: 'bg-orange-500' },
+          { label: 'Resume Analysis', value: state.resumeAnalysisComplete ? 'Complete' : 'Pending', icon: BookOpen, color: 'bg-purple-500' },
         ]);
       } catch (error) {
         console.error('Error fetching dashboard stats:', error);
@@ -27,21 +36,27 @@ export function Dashboard() {
     };
 
     fetchStats();
-  }, []);
+  }, [state.jobMatchesCount, state.extractedSkills, state.resumeAnalysisComplete]);
 
-  const recentActivity = [
-    { action: 'Analyzed resume for Data Analyst position', time: '2 hours ago', type: 'analysis' },
-    { action: 'Found 5 new job matches', time: '1 day ago', type: 'jobs' },
-    { action: 'Completed Python certification course', time: '3 days ago', type: 'learning' },
-    { action: 'Updated resume with new projects', time: '1 week ago', type: 'resume' },
-  ];
+  // Dynamic skill progress based on detected skills
+  const getSkillProgress = () => {
+    if (!state.extractedSkills || state.extractedSkills.technical.length === 0) {
+      return [
+        { skill: 'Upload resume to see your skills', progress: 0 }
+      ];
+    }
+    
+    // Show detected technical skills with assumed proficiency
+    const technicalSkills = state.extractedSkills.technical.slice(0, 4);
+    return technicalSkills.map(skill => {
+      // Assign random progress for demo (in real app, this would be from user input or historical data)
+      const progress = 60 + Math.floor(Math.random() * 30);
+      return { skill, progress };
+    });
+  };
 
-  const skillProgress = [
-    { skill: 'Python', progress: 85 },
-    { skill: 'SQL', progress: 70 },
-    { skill: 'Machine Learning', progress: 60 },
-    { skill: 'Data Visualization', progress: 75 },
-  ];
+  const skillProgress = getSkillProgress();
+  const recentActivity = state.recentActivity;
 
   return (
     <div className="space-y-6">

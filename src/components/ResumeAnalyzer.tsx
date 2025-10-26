@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { Upload, FileText, CheckCircle, XCircle, TrendingUp, BookOpen } from 'lucide-react';
 import { parseResumeFile, ParsedResume } from '../utils/resumeParser';
 import { extractSkillsFromText, ExtractedSkills, calculateJobFitScore, compareSkills } from '../utils/skillExtractor';
+import { useAppContext } from '../context/AppContext';
 
 export function ResumeAnalyzer() {
+  const { updateResumeData, addActivity } = useAppContext();
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [parsedResume, setParsedResume] = useState<ParsedResume | null>(null);
   const [jobDescription, setJobDescription] = useState('');
@@ -24,6 +26,17 @@ export function ResumeAnalyzer() {
     try {
       const parsed = await parseResumeFile(file);
       setParsedResume(parsed);
+      
+      // Update context with resume data
+      const resumeText = parsed.rawText || JSON.stringify(parsed);
+      updateResumeData(resumeText, parsed.skills);
+      
+      // Add activity
+      addActivity({
+        action: `Resume uploaded and parsed - ${parsed.skills.technical.length} technical skills detected`,
+        time: 'Just now',
+        type: 'resume'
+      });
     } catch (error) {
       console.error('Error parsing resume:', error);
     } finally {

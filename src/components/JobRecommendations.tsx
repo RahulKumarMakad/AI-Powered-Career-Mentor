@@ -3,6 +3,7 @@ import { Search, MapPin, Clock, DollarSign, ExternalLink, Star, TrendingUp, Filt
 import { fetchJobRecommendations } from '../utils/jobMatcher';
 import { ExtractedSkills } from '../utils/skillExtractor';
 import { ProcessedJob } from '../services/jobService';
+import { useAppContext } from '../context/AppContext';
 
 interface JobFilters {
   location: string;
@@ -14,6 +15,7 @@ interface JobFilters {
 }
 
 export function JobRecommendations() {
+  const { state, updateJobMatches, addActivity } = useAppContext();
   const [isLoading, setIsLoading] = useState(false);
   const [jobs, setJobs] = useState<ProcessedJob[]>([]);
   const [filteredJobs, setFilteredJobs] = useState<ProcessedJob[]>([]);
@@ -28,8 +30,8 @@ export function JobRecommendations() {
     company: ''
   });
 
-  // Mock candidate skills for demonstration
-  const mockCandidateSkills: ExtractedSkills = {
+  // Use detected skills from context, or fallback to mock
+  const candidateSkills: ExtractedSkills = state.extractedSkills || {
     technical: ['Python', 'Machine Learning', 'Data Analysis', 'Statistics', 'SQL'],
     tools: ['Git', 'Jupyter', 'Excel'],
     languages: ['Python', 'SQL', 'R'],
@@ -96,8 +98,18 @@ export function JobRecommendations() {
       // Fetch and store new jobs
       await fetchAndStoreJobs('software engineer intern india', 1);
       
-      // Get stored jobs with AI matching
-      const storedJobs = await getStoredJobs(mockCandidateSkills, 50);
+      // Get stored jobs with AI matching using detected skills
+      const storedJobs = await getStoredJobs(candidateSkills, 50);
+      
+      // Update context with job matches count
+      updateJobMatches(storedJobs.length);
+      
+      // Add activity
+      addActivity({
+        action: `Found ${storedJobs.length} job matches based on your skills`,
+        time: 'Just now',
+        type: 'jobs'
+      });
       
       setJobs(storedJobs);
       setFilteredJobs(storedJobs);
@@ -108,11 +120,27 @@ export function JobRecommendations() {
       
       // Fallback to mock data if API fails
       try {
-        const jobMatches = await fetchJobRecommendations(mockCandidateSkills);
+        console.log('Falling back to mock job data...');
+        const jobMatches = await fetchJobRecommendations(candidateSkills);
         setJobs(jobMatches);
         setFilteredJobs(jobMatches);
+        updateJobMatches(jobMatches.length);
+        
+        // Show notification about using mock data
+        addActivity({
+          action: 'Using mock job data (API key not configured)',
+          time: 'Just now',
+          type: 'jobs'
+        });
       } catch (fallbackError) {
         console.error('Fallback also failed:', fallbackError);
+        
+        // Show error message
+        addActivity({
+          action: 'Failed to load jobs. Please check your configuration.',
+          time: 'Just now',
+          type: 'jobs'
+        });
       }
       
       setIsLoading(false);
@@ -257,23 +285,46 @@ export function JobRecommendations() {
           </p>
           
           {!hasSearched && (
-            <button
-              onClick={handleSearch}
-              disabled={isLoading}
-              className="px-8 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50"
-            >
-              {isLoading ? (
-                <div className="flex items-center space-x-2">
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  <span>AI matching jobs...</span>
-                </div>
-              ) : (
-                <div className="flex items-center space-x-2">
-                  <Search className="w-5 h-5" />
-                  <span>Find AI-Matched Jobs</span>
+            <div className="space-y-4">
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                <p className="text-sm text-blue-800">
+                  📝 <strong>Note:</strong> To fetch real jobs from JSearch API, add your RapidAPI key to .env file.
+                  <br />
+                  Without it, the app will use mock job data for demonstration.
+                </p>
+              </div>
+              {!state.resumeAnalysisComplete && (
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
+                  <p className="text-sm text-yellow-800">
+                    💡 <strong>Tip:</strong> Upload your resume first for better job matching results!
+                  </p>
                 </div>
               )}
-            </button>
+              {state.resumeAnalysisComplete && (
+                <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-4">
+                  <p className="text-sm text-green-800">
+                    ✅ Using your resume skills ({state.extractedSkills?.technical.length || 0} detected) for matching!
+                  </p>
+                </div>
+              )}
+              <button
+                onClick={handleSearch}
+                disabled={isLoading}
+                className="px-8 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50"
+              >
+                {isLoading ? (
+                  <div className="flex items-center space-x-2">
+                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>AI matching jobs...</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center space-x-2">
+                    <Search className="w-5 h-5" />
+                    <span>Find AI-Matched Jobs</span>
+                  </div>
+                )}
+              </button>
+            </div>
           )}
         </div>
       </div>
